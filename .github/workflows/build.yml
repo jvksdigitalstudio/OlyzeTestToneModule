@@ -1,0 +1,49 @@
+name: Build Olyze Test Tone Module
+
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        abi: [arm64-v8a, armeabi-v7a, x86_64]
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Android SDK (for NDK/CMake components only)
+        uses: android-actions/setup-android@v3
+
+      - name: Install NDK & CMake
+        run: |
+          yes | sdkmanager --licenses > /dev/null || true
+          sdkmanager --install "ndk;26.3.11579264" "cmake;3.22.1"
+
+      - name: Configure (${{ matrix.abi }})
+        run: |
+          NDK_HOME="$ANDROID_HOME/ndk/26.3.11579264"
+          cmake -B build/${{ matrix.abi }} \
+            -DCMAKE_TOOLCHAIN_FILE="$NDK_HOME/build/cmake/android.toolchain.cmake" \
+            -DANDROID_ABI=${{ matrix.abi }} \
+            -DANDROID_PLATFORM=android-26 \
+            -DCMAKE_BUILD_TYPE=Release \
+            -G Ninja
+
+      - name: Build (${{ matrix.abi }})
+        run: cmake --build build/${{ matrix.abi }}
+
+      - name: Rename output with ABI suffix
+        run: |
+          mkdir -p out
+          cp build/${{ matrix.abi }}/libolyze_test_tone.so out/libolyze_test_tone_${{ matrix.abi }}.so
+
+      - name: Upload artifact (${{ matrix.abi }})
+        uses: actions/upload-artifact@v4
+        with:
+          name: olyze-test-tone-${{ matrix.abi }}
+          path: out/libolyze_test_tone_${{ matrix.abi }}.so
